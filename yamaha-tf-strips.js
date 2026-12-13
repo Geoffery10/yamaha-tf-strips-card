@@ -924,7 +924,7 @@ const AUX_MAP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http:/
       .cls-2{fill:#ffffff;stroke:#000000;stroke-width:5;stroke-miterlimit:10}
     </style>
   </defs>
-  <style>.cls-1{fill:rgba(255,255,255,.05);stroke:#8a949f}.cls-2{fill:#1b1f24;stroke:#8a949f}circle{cursor:pointer;transition:fill .15s,stroke .15s}circle:hover{stroke:#cfd8e2}circle.active{fill:#2f7fd0;stroke:#bcd8ff;filter:drop-shadow(0 0 8px rgba(70,161,255,.85))}</style>
+  <style>.cls-1{fill:rgba(255,255,255,.05);stroke:#8a949f;vector-effect:non-scaling-stroke}path.cls-2{fill:none;stroke:#8a949f;vector-effect:non-scaling-stroke}circle{fill:#1b1f24;stroke:#8a949f;stroke-width:2.5;cursor:pointer;transition:fill .15s,stroke .15s;vector-effect:non-scaling-stroke}circle:hover{stroke:#cfd8e2}circle.active{fill:#2f7fd0;stroke:#bcd8ff;filter:drop-shadow(0 0 8px rgba(70,161,255,.85))}</style>
   <title>Artboard 1</title>
   <g id="Layer_1" data-name="Layer 1">
     <polygon points="325.003,120.198 882.786,120.198 882.786,856.521 146.463,856.521 146.463,304.355" class="cls-1"/>
