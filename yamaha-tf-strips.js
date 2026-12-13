@@ -1,8 +1,12 @@
 /* Yamaha TF Strips Card
  *
  * A vertical channel strip laid out like the desk itself, top to bottom:
- *   SEL  ->  PEAK with the -20 / -40 gain marks  ->  ON  ->  label  ->
- *   channel number  ->  fader with the printed scale  ->  channel number
+ *   SEL  ->  ON  ->  label  ->  channel number  ->  colour bar  ->
+ *   fader with the printed scale  ->  channel number
+ *
+ * There is deliberately no PEAK / -20 / -40 indicator: the desk does not publish
+ * channel meters over RCP, and a peak lamp that could never light from real signal
+ * would be worse than none.
  *
  * Fader scale reads 10, 5, 0, -5, -10, -20, -30, -40, -50, -60, -inf, spaced by the
  * taper rather than evenly, because that is where the desk's own marks sit.
