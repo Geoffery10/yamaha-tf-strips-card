@@ -917,7 +917,7 @@ window.customCards.push({
  * without touching this file, provided the dots keep their ids.
  * ------------------------------------------------------------------ */
 
-const AUX_MAP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080"><style>.wall{fill:none;stroke:#8a949f;stroke-width:3;vector-effect:non-scaling-stroke}.pt{fill:#1b1f24;stroke:#8a949f;stroke-width:3;cursor:pointer;transition:fill .15s,stroke .15s;vector-effect:non-scaling-stroke}.pt:hover{stroke:#cfd8e2}.pt.active{fill:#2f7fd0;stroke:#bcd8ff;filter:drop-shadow(0 0 8px rgba(70,161,255,.8))}</style><path d="M 325.003906 120.199219 L 882.785156 120.199219 L 882.785156 856.519531 L 146.464844 856.519531 L 146.464844 304.355469 Z M 325.003906 120.199219 " class="wall"/><path d="M 146.464844 444.628906 C 146.464844 444.628906 325.410156 441.351562 400.789062 351.550781 C 476.167969 261.75 480.765625 121.507812 480.765625 121.507812 " class="wall"/><circle id="stream" cx="67" cy="55" r="24" class="pt"><title>stream</title></circle><circle id="mon1" cx="314" cy="120" r="24" class="pt"><title>mon1</title></circle><circle id="mon2" cx="470" cy="206" r="24" class="pt"><title>mon2</title></circle><circle id="mon3" cx="247" cy="434" r="24" class="pt"><title>mon3</title></circle><circle id="main" cx="564" cy="548" r="24" class="pt"><title>main</title></circle><circle id="lobby" cx="981" cy="734" r="24" class="pt"><title>lobby</title></circle></svg>`;
+const AUX_MAP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080"><style>.wall{fill:none;stroke:#8a949f;stroke-width:2.5;vector-effect:non-scaling-stroke}.pt{fill:#1b1f24;stroke:#8a949f;stroke-width:2.5;cursor:pointer;transition:fill .15s,stroke .15s;vector-effect:non-scaling-stroke}.pt:hover{stroke:#cfd8e2}.pt.active{fill:#2f7fd0;stroke:#bcd8ff;filter:drop-shadow(0 0 8px rgba(70,161,255,.8))}</style><path d="M 325.003906 120.199219 L 882.785156 120.199219 L 882.785156 856.519531 L 146.464844 856.519531 L 146.464844 304.355469 Z M 325.003906 120.199219 " class="wall"/><path d="M 146.464844 444.628906 C 146.464844 444.628906 325.410156 441.351562 400.789062 351.550781 C 476.167969 261.75 480.765625 121.507812 480.765625 121.507812 " class="wall"/><circle id="stream" cx="67" cy="55" r="24" class="pt"><title>stream</title></circle><circle id="sl_front" cx="314" cy="120" r="24" class="pt"><title>sl_front</title></circle><circle id="sr_front" cx="470" cy="206" r="24" class="pt"><title>sr_front</title></circle><circle id="sl_back" cx="247" cy="434" r="24" class="pt"><title>sl_back</title></circle><circle id="sr_back" cx="600" cy="300" r="24" class="pt"><title>sr_back</title></circle><circle id="main" cx="564" cy="548" r="24" class="pt"><title>main</title></circle><circle id="lobby" cx="981" cy="734" r="24" class="pt"><title>lobby</title></circle></svg>`;
 
 class YamahaTFAuxMap extends HTMLElement {
   constructor() {
@@ -954,9 +954,10 @@ class YamahaTFAuxMap extends HTMLElement {
     return (
       this._config.points || {
         stream: "Aux 8",
-        mon1: "Aux 1",
-        mon2: "Aux 2",
-        mon3: "Aux 3",
+        sl_front: "Aux 1",
+        sr_front: "Aux 2",
+        sl_back: "Aux 3",
+        sr_back: "Aux 4",
         main: "Main",
         lobby: "Aux 9",
       }
@@ -975,7 +976,8 @@ class YamahaTFAuxMap extends HTMLElement {
         if (res.ok) markup = await res.text();
       }
       this.shadowRoot.innerHTML =
-        `<style>:host{display:block} svg{width:100%;height:auto;display:block} ` +
+        `<style>:host{display:block} svg{display:block;margin:0 auto;height:auto;` +
+        `width:${this._config.max_width || "300px"};max-width:100%} ` +
         `.err{color:#d0403f;font:12px system-ui,sans-serif;padding:8px}</style>` +
         markup;
       this._loaded = true;
