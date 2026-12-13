@@ -89,12 +89,13 @@ class YamahaTFStrips extends HTMLElement {
     }
     return Object.keys(this._hass.states)
       .filter((id) => /^number\.(ch|st)_\d+.*_level$/.test(id))
-      .sort((a, b) => this._num(a) - this._num(b) || a.localeCompare(b));
+      .sort((a, b) => (this._num(a) ?? 999) - (this._num(b) ?? 999) || a.localeCompare(b));
   }
 
+  /** Channel number, or null for entities that are not channels (the master). */
   _num(id) {
     const m = id.match(/(?:ch|st)_(\d+)_/);
-    return m ? parseInt(m[1], 10) : 0;
+    return m ? parseInt(m[1], 10) : null;
   }
 
   _meta(levelId) {
@@ -103,10 +104,12 @@ class YamahaTFStrips extends HTMLElement {
     const isStereo = /^number\.st_/.test(levelId);
     let label = (state && state.attributes.friendly_name) || levelId;
     label = label.replace(/\s*level$/i, "").replace(/^(Ch|ST)\s*\d+\s*/i, "").trim();
+    const channel = this._num(levelId);
     return {
       levelId,
       switchId,
-      number: this._num(levelId),
+      // A master strip has no channel number, so it carries an M badge instead.
+      number: channel === null ? "M" : channel,
       label: label || (isStereo ? "StIn" : "Ch"),
       stereo: isStereo,
     };
