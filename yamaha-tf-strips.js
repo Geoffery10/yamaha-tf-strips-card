@@ -1,7 +1,7 @@
 /* Yamaha TF Strips Card
  *
  * A vertical channel strip laid out like the desk itself, top to bottom:
- *   SEL  ->  ON  ->  label  ->  channel number  ->  colour bar  ->
+ *   ON  ->  label  ->  channel number  ->  colour bar  ->
  *   fader with the printed scale  ->  channel number
  *
  * There is deliberately no PEAK / -20 / -40 indicator: the desk does not publish
@@ -56,7 +56,6 @@ class YamahaTFStrips extends HTMLElement {
     this._hass = null;
     this._strips = new Map();
     this._built = false;
-    this._selected = null;
     this.attachShadow({ mode: "open" });
   }
 
@@ -165,7 +164,6 @@ class YamahaTFStrips extends HTMLElement {
     const el = document.createElement("div");
     el.className = "strip";
     el.innerHTML = `
-      <button class="sel" tabindex="0" aria-label="Select channel ${meta.number}">SEL</button>
       <button class="on" tabindex="0" aria-label="Channel on"><span>ON</span></button>
       <div class="scribble"><span>${meta.label}</span></div>
       <div class="chnum">${meta.number}</div>
@@ -183,13 +181,11 @@ class YamahaTFStrips extends HTMLElement {
 
     const track = el.querySelector(".track");
     const onBtn = el.querySelector(".on");
-    const selBtn = el.querySelector(".sel");
     const strip = {
       meta,
       el,
       track,
       onBtn,
-      selBtn,
       cap: el.querySelector(".cap"),
       fill: el.querySelector(".fill"),
       readout: el.querySelector(".readout"),
@@ -207,7 +203,6 @@ class YamahaTFStrips extends HTMLElement {
         this._toggle(strip);
       }
     });
-    selBtn.addEventListener("click", () => this._select(strip));
 
     const move = (ev) => {
       if (!strip.dragging) return;
@@ -307,7 +302,6 @@ class YamahaTFStrips extends HTMLElement {
       const on = this._stateOf(strip, strip.meta.switchId);
       const unavailable = level === "unavailable";
       strip.el.classList.toggle("unavailable", unavailable);
-      strip.el.classList.toggle("selected", this._selected === strip.meta.levelId);
       strip.onBtn.classList.toggle("lit", on === "on");
       strip.onBtn.classList.toggle("unknown", on !== "on" && on !== "off");
       strip.onBtn.disabled = unavailable;
@@ -331,10 +325,6 @@ class YamahaTFStrips extends HTMLElement {
     });
   }
 
-  _select(strip) {
-    this._selected = this._selected === strip.meta.levelId ? null : strip.meta.levelId;
-    this._sync();
-  }
 
   _sendLevel(strip, force) {
     if (!this._hass || strip.localDb == null) return;
@@ -479,19 +469,7 @@ class YamahaTFStrips extends HTMLElement {
         background: linear-gradient(#1b1f24, #121519);
         border: 1px solid #23282f; transition: border-color .12s, box-shadow .12s;
       }
-      .strip.selected {
-        border-color: #46a1ff;
-        box-shadow: 0 0 0 1px rgba(70,161,255,.5), 0 0 12px rgba(70,161,255,.25);
-      }
       .strip.unavailable { opacity: .45; }
-      .sel {
-        width: 100%; padding: 3px 0; border-radius: 4px; cursor: pointer;
-        border: 1px solid #2c323a; background: #171b20; color: #7d8894;
-        font: 700 8px/1.4 system-ui, sans-serif; letter-spacing: .1em;
-      }
-      .strip.selected .sel {
-        background: #16334f; color: #bcd8ff; border-color: #2d6ea8;
-      }
       .on {
         width: 100%; padding: 5px 0; border-radius: 5px; cursor: pointer;
         border: 1px solid #2c323a; background: #1d2228; color: #6f7a86;
