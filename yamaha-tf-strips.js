@@ -907,3 +907,114 @@ window.customCards.push({
   name: "Yamaha TF Snapshots",
   description: "Snapshot save and load dialog for the Yamaha TF console.",
 });
+
+/* ------------------------------------------------------------------ *
+ * AUX map
+ *
+ * A floor plan where each dot is a mix bus. Tapping a dot selects that bus
+ * on select.mix_target, and the dot for the current bus is highlighted.
+ * The artwork is fetched from the HACS folder so the drawing can be replaced
+ * without touching this file, provided the dots keep their ids.
+ * ------------------------------------------------------------------ */
+
+class YamahaTFAuxMap extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._hass = null;
+    this._config = {};
+    this._loaded = false;
+    this._loading = false;
+  }
+
+  setConfig(config) {
+    this._config = config || {};
+    this._loaded = false;
+    this.shadowRoot.innerHTML = "";
+    if (this._hass) this._load();
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._loaded) this._load();
+    else this._highlight();
+  }
+
+  _entityId() {
+    return this._config.entity || "select.mix_target";
+  }
+
+  _points() {
+    return (
+      this._config.points || {
+        stream: "Aux 8",
+        mon1: "Aux 1",
+        mon2: "Aux 2",
+        mon3: "Aux 3",
+        main: "Main",
+        lobby: "Aux 9",
+      }
+    );
+  }
+
+  async _load() {
+    if (this._loading) return;
+    this._loading = true;
+    const url = this._config.svg || "/hacsfiles/yamaha-tf-strips-card/aux-map.svg";
+    try {
+      const res = await fetch(url, { cache: "no-cache" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const markup = await res.text();
+      this.shadowRoot.innerHTML =
+        `<style>:host{display:block} svg{width:100%;height:auto;display:block} ` +
+        `.err{color:#d0403f;font:12px system-ui,sans-serif;padding:8px}</style>` +
+        markup;
+      this._loaded = true;
+      this._bind();
+      this._highlight();
+    } catch (err) {
+      this.shadowRoot.innerHTML = `<div class="err">Map could not load: ${err.message}</div>`;
+    } finally {
+      this._loading = false;
+    }
+  }
+
+  _bind() {
+    for (const [id, bus] of Object.entries(this._points())) {
+      const el = this.shadowRoot.getElementById(id);
+      if (!el) continue;
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-label", bus);
+      el.style.cursor = "pointer";
+      el.addEventListener("click", () => {
+        this._hass.callService("select", "select_option", {
+          entity_id: this._entityId(),
+          option: bus,
+        });
+      });
+    }
+  }
+
+  _highlight() {
+    if (!this._loaded || !this._hass) return;
+    const state = this._hass.states[this._entityId()];
+    const current = state ? state.state : null;
+    for (const [id, bus] of Object.entries(this._points())) {
+      const el = this.shadowRoot.getElementById(id);
+      if (el) el.classList.toggle("active", bus === current);
+    }
+  }
+}
+
+customElements.define("yamaha-tf-auxmap", YamahaTFAuxMap);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "yamaha-tf-auxmap",
+  name: "Yamaha TF AUX Map",
+  description: "Clickable floor plan for choosing a mix bus.",
+});
