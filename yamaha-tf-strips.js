@@ -155,6 +155,9 @@ class YamahaTFStrips extends HTMLElement {
   }
 
   _buildStrip(meta) {
+    if (this._config.orientation === "horizontal") {
+      return this._buildHorizontalStrip(meta);
+    }
     const el = document.createElement("div");
     el.className = "strip";
     el.innerHTML = `
@@ -280,9 +283,14 @@ class YamahaTFStrips extends HTMLElement {
 
   _paint(strip) {
     const db = strip.localDb != null ? strip.localDb : this._db(strip);
-    const pos = dbToPos(db);
-    strip.cap.style.bottom = `calc(${(pos * 100).toFixed(2)}% - ${CAP_H / 2}px)`;
-    strip.fill.style.height = `${(pos * 100).toFixed(2)}%`;
+    const pos = (dbToPos(db) * 100).toFixed(2);
+    if (strip.horizontal) {
+      strip.cap.style.left = `calc(${pos}% - ${CAP_H / 2}px)`;
+      strip.fill.style.width = `${pos}%`;
+    } else {
+      strip.cap.style.bottom = `calc(${pos}% - ${CAP_H / 2}px)`;
+      strip.fill.style.height = `${pos}%`;
+    }
     strip.readout.textContent =
       db <= DB_MIN + 0.01 ? "\u2212\u221e" : `${db > 0 ? "+" : ""}${db.toFixed(1)}`;
     strip.track.setAttribute("aria-valuenow", db.toFixed(1));
@@ -337,6 +345,114 @@ class YamahaTFStrips extends HTMLElement {
       entity_id: strip.meta.levelId,
       value: Math.round(strip.localDb * 10) / 10,
     });
+  }
+
+  /** A strip lying on its side: number, label, ON, fader, readout in one row. */
+  _buildHorizontalStrip(meta) {
+    const ticks = [10, 0, -20, -40, -60, "inf"]
+      .map((v) => {
+        const db = v === "inf" ? DB_MIN : v;
+        const left = (dbToPos(db) * 100).toFixed(2);
+        const cls = v === 0 ? "unity" : "";
+        const text = v === "inf" ? "\u2212\u221e" : v > 0 ? `+${v}` : `${v}`;
+        return `<i class="${cls}" style="left:${left}%">${text}</i>`;
+      })
+      .join("");
+
+    const el = document.createElement("div");
+    el.className = "strip hstrip";
+    el.innerHTML = `
+      <div class="hnumb">${meta.number}</div>
+      <div class="hmeta">
+        <div class="scribble hlabel"><span>${meta.label}</span></div>
+        <div class="colorbar"></div>
+      </div>
+      <button class="on" tabindex="0" aria-label="Channel on"><span>ON</span></button>
+      <div class="hfader">
+        <div class="track" role="slider" tabindex="0" aria-valuemin="${DB_MIN}" aria-valuemax="${DB_MAX}">
+          <div class="fill"></div>
+          <div class="cap"><span class="groove"></span></div>
+        </div>
+        <div class="hscale">${ticks}</div>
+      </div>
+      <div class="readout">&nbsp;</div>
+    `;
+
+    const track = el.querySelector(".track");
+    const onBtn = el.querySelector(".on");
+    const strip = {
+      meta,
+      el,
+      track,
+      onBtn,
+      horizontal: true,
+      cap: el.querySelector(".cap"),
+      fill: el.querySelector(".fill"),
+      readout: el.querySelector(".readout"),
+      colorbar: el.querySelector(".colorbar"),
+      dragging: false,
+      localDb: null,
+      lastSent: 0,
+    };
+    this._strips.set(meta.levelId, strip);
+
+    onBtn.addEventListener("click", () => this._toggle(strip));
+    onBtn.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        this._toggle(strip);
+      }
+    });
+
+    const move = (ev) => {
+      if (!strip.dragging) return;
+      const rect = track.getBoundingClientRect();
+      const pos = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+      this._setLocal(strip, posToDb(pos));
+      this._sendLevel(strip, false);
+    };
+
+    track.addEventListener("pointerdown", (ev) => {
+      if (this._unavailable(strip)) return;
+      strip.dragging = true;
+      track.setPointerCapture(ev.pointerId);
+      track.classList.add("active");
+      move(ev);
+      ev.preventDefault();
+    });
+    track.addEventListener("pointermove", move);
+    const end = (ev) => {
+      if (!strip.dragging) return;
+      strip.dragging = false;
+      track.classList.remove("active");
+      try {
+        track.releasePointerCapture(ev.pointerId);
+      } catch (_) {
+        /* already released */
+      }
+      this._sendLevel(strip, true);
+    };
+    track.addEventListener("pointerup", end);
+    track.addEventListener("pointercancel", end);
+
+    track.addEventListener("keydown", (ev) => {
+      if (this._unavailable(strip)) return;
+      const current = strip.localDb != null ? strip.localDb : this._db(strip);
+      const step = ev.shiftKey ? 5 : 0.5;
+      let next = null;
+      if (ev.key === "ArrowUp" || ev.key === "ArrowRight") next = current + step;
+      if (ev.key === "ArrowDown" || ev.key === "ArrowLeft") next = current - step;
+      if (ev.key === "PageUp") next = current + 5;
+      if (ev.key === "PageDown") next = current - 5;
+      if (ev.key === "Home") next = DB_MAX;
+      if (ev.key === "End") next = DB_MIN;
+      if (next === null) return;
+      ev.preventDefault();
+      this._setLocal(strip, clamp(next, DB_MIN, DB_MAX));
+      this._sendLevel(strip, true);
+    });
+
+    return el;
   }
 
   static styles() {
@@ -457,6 +573,37 @@ class YamahaTFStrips extends HTMLElement {
       .readout {
         font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
         color: #cfe3f5; min-height: 11px; letter-spacing: .02em;
+      }
+      .hstrip {
+        flex: 1 1 auto; max-width: none; flex-direction: row; align-items: center;
+        gap: 8px; padding: 8px 10px; min-height: 0;
+      }
+      .hnumb {
+        flex: 0 0 auto; min-width: 22px; text-align: center; border-radius: 3px;
+        background: #b9c0c8; color: #12161a;
+        font: 700 10px/1.7 system-ui, sans-serif; padding: 0 4px;
+      }
+      .hmeta { flex: 0 0 74px; display: flex; flex-direction: column; gap: 3px; }
+      .hstrip .hlabel { min-height: 22px; padding: 2px; }
+      .hstrip .hlabel span { font-size: 9px; -webkit-line-clamp: 1; }
+      .hstrip .colorbar { height: 4px; }
+      .hstrip .on { flex: 0 0 40px; padding: 7px 0; }
+      .hfader { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+      .hstrip .track { flex: 1 1 auto; height: 24px; width: 100%; cursor: ew-resize; }
+      .hstrip .fill { top: 0; bottom: 0; left: 0; width: 0; height: auto; }
+      .hstrip .cap {
+        top: -3px; bottom: -3px; left: 0; right: auto; width: ${CAP_H}px; height: auto;
+      }
+      .hstrip .groove { width: 4px; height: 70%; }
+      .hscale { position: relative; height: 10px; width: 100%; }
+      .hscale i {
+        position: absolute; transform: translateX(-50%);
+        font: 600 7px/1 system-ui, sans-serif; font-style: normal; color: #aab4bf;
+        text-shadow: 0 0 3px rgba(0,0,0,.9);
+      }
+      .hscale i.unity { color: #ffffff; font-size: 8px; }
+      .hstrip .readout {
+        flex: 0 0 42px; text-align: right; font-size: 11px;
       }
       @media (max-width: 560px) {
         .faderwrap { height: 175px; }
