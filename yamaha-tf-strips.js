@@ -586,3 +586,324 @@ window.customCards.push({
   name: "Yamaha TF Strips",
   description: "Vertical channel strips laid out like a Yamaha TF console.",
 });
+
+/* ------------------------------------------------------------------ *
+ * Snapshot modal
+ *
+ * A host element with no visible size of its own. It draws the snapshot
+ * dialog when the integration's dialog flag is raised, which is what the
+ * dashboard's Snapshot chip does: a mushroom chip cannot open a modal by
+ * itself, so the chip calls a service and this card watches for it.
+ * ------------------------------------------------------------------ */
+
+const SLOT_DEFAULTS = {
+  speaker: "Speaker",
+  worship: "Worship",
+  custom_1: "Custom 1",
+  custom_2: "Custom 2",
+  custom_3: "Custom 3",
+};
+
+function fmtAge(seconds) {
+  if (seconds == null) return "";
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 90) return "just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? "1 hour ago" : `${h} hours ago`;
+  const d = Math.floor(h / 24);
+  if (d < 14) return d === 1 ? "1 day ago" : `${d} days ago`;
+  const w = Math.floor(d / 7);
+  return w === 1 ? "1 week ago" : `${w} weeks ago`;
+}
+
+class YamahaTFSnapshots extends HTMLElement {
+  constructor() {
+    super();
+    this._hass = null;
+    this._config = {};
+    this._editing = null;
+    this._busy = null;
+    this._lastSig = null;
+    this.attachShadow({ mode: "open" });
+  }
+
+  setConfig(config) {
+    this._config = config || {};
+  }
+
+  getCardSize() {
+    return 0;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  _entityId() {
+    if (this._config.entity) return this._config.entity;
+    if (!this._hass) return null;
+    return (
+      Object.keys(this._hass.states).find((id) => {
+        const attrs = this._hass.states[id].attributes;
+        return attrs && Array.isArray(attrs.slots) && attrs.slot_count;
+      }) || null
+    );
+  }
+
+  _summary() {
+    const id = this._entityId();
+    return id ? this._hass.states[id].attributes : null;
+  }
+
+  _update() {
+    if (!this._hass) return;
+    const summary = this._summary();
+    const sig = JSON.stringify([summary, this._editing, this._busy]);
+    if (sig === this._lastSig) return;
+    this._lastSig = sig;
+    this._render(summary);
+  }
+
+  async _call(service, data, label) {
+    this._busy = label || service;
+    this._update();
+    try {
+      await this._hass.callService("yamaha_tf", service, data);
+    } catch (err) {
+      const message = (err && (err.message || err.error || err)) || "failed";
+      alert(`${label || service}: ${message}`);
+    } finally {
+      this._busy = null;
+      this._lastSig = null;
+      this._update();
+    }
+  }
+
+  _close() {
+    this._hass.callService("yamaha_tf", "snapshot_dialog", { action: "close" });
+  }
+
+  _render(summary) {
+    const root = this.shadowRoot;
+    root.innerHTML = "";
+
+    if (!summary || !summary.dialog) {
+      this.style.display = "none";
+      return;
+    }
+    this.style.display = "block";
+
+    const style = document.createElement("style");
+    style.textContent = `
+      :host { display: block; }
+      .overlay {
+        position: fixed; inset: 0; z-index: 9999;
+        background: rgba(0,0,0,.55); backdrop-filter: blur(2px);
+        display: flex; align-items: flex-start; justify-content: center;
+        padding: 6vh 16px; overflow-y: auto;
+      }
+      .dialog {
+        width: min(560px, 100%); border-radius: 14px;
+        background: linear-gradient(#15181c, #0b0d10);
+        border: 1px solid #2a2f36; color: #dfe6ee;
+        box-shadow: 0 18px 50px rgba(0,0,0,.6);
+        font: 14px/1.4 system-ui, sans-serif;
+      }
+      header {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 14px 16px 8px;
+      }
+      h2 { margin: 0; font-size: 15px; letter-spacing: .12em; text-transform: uppercase; color: #9aa4b1; }
+      .x {
+        background: none; border: 0; color: #7d8894; font-size: 22px; cursor: pointer;
+        line-height: 1; padding: 0 4px;
+      }
+      .rows { padding: 4px 10px 8px; display: flex; flex-direction: column; gap: 4px; }
+      .row {
+        display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center;
+        padding: 8px 8px; border-radius: 8px; background: #1b1f24; border: 1px solid #23282f;
+      }
+      .name { font-weight: 600; color: #e8eef5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .age { grid-column: 1; font-size: 11px; color: #7d8894; }
+      .meta { display: flex; flex-direction: column; min-width: 0; }
+      .age.empty { color: #5d6771; font-style: italic; }
+      .nameinput {
+        width: 100%; box-sizing: border-box; padding: 4px 6px; border-radius: 5px;
+        border: 1px solid #3a424c; background: #0f1216; color: #e8eef5; font: 600 13px system-ui;
+      }
+      button.act {
+        border: 1px solid #2f3741; background: #22282f; color: #cfd8e2;
+        border-radius: 6px; padding: 6px 10px; font: 600 11px system-ui; cursor: pointer;
+        letter-spacing: .04em; white-space: nowrap;
+      }
+      button.act:hover:not(:disabled) { background: #2b333c; }
+      button.act:disabled { opacity: .4; cursor: default; }
+      button.act.load { border-color: #2d6ea8; color: #bcd8ff; }
+      button.act.save { border-color: #3f6b46; color: #b6e0c0; }
+      button.act.edit { padding: 6px 8px; color: #8d97a2; }
+      .hint { margin: 2px 18px 4px; font-size: 11px; color: #7d8894; }
+      .undo {
+        margin: 6px 12px 10px; padding: 8px 10px; border-radius: 8px;
+        background: #1b2430; border: 1px solid #2b3a4d; color: #bcd0e4;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        font-size: 12px;
+      }
+      footer { display: flex; justify-content: flex-end; padding: 4px 14px 14px; }
+      .busy { margin: 0 18px 10px; font-size: 12px; color: #ffcf7a; }
+    `;
+    root.appendChild(style);
+
+    const overlay = document.createElement("div");
+    overlay.className = "overlay";
+    overlay.addEventListener("click", (ev) => {
+      if (ev.target === overlay) this._close();
+    });
+
+    const dialog = document.createElement("div");
+    dialog.className = "dialog";
+
+    const header = document.createElement("header");
+    const title = document.createElement("h2");
+    title.textContent = "Snapshots";
+    const closeX = document.createElement("button");
+    closeX.className = "x";
+    closeX.textContent = "\u00d7";
+    closeX.setAttribute("aria-label", "Close");
+    closeX.addEventListener("click", () => this._close());
+    header.append(title, closeX);
+    dialog.appendChild(header);
+
+    const rows = document.createElement("div");
+    rows.className = "rows";
+
+    for (const slot of summary.slots || []) {
+      const row = document.createElement("div");
+      row.className = "row";
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+
+      if (this._editing === slot.id) {
+        const input = document.createElement("input");
+        input.className = "nameinput";
+        input.value = slot.label;
+        input.maxLength = 24;
+        input.placeholder = SLOT_DEFAULTS[slot.id] || slot.label;
+        input.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            this._editing = null;
+            this._call("snapshot_rename", { slot: slot.id, label: input.value }, "Rename");
+          } else if (ev.key === "Escape") {
+            this._editing = null;
+            this._lastSig = null;
+            this._update();
+          }
+        });
+        input.addEventListener("blur", () => {
+          if (this._editing === slot.id) {
+            this._editing = null;
+            this._call("snapshot_rename", { slot: slot.id, label: input.value }, "Rename");
+          }
+        });
+        meta.appendChild(input);
+      } else {
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = slot.label;
+        meta.appendChild(name);
+      }
+
+      const age = document.createElement("span");
+      age.className = slot.filled ? "age" : "age empty";
+      age.textContent = slot.filled ? `saved ${fmtAge(slot.age_seconds)}` : "empty";
+      meta.appendChild(age);
+
+      const edit = document.createElement("button");
+      edit.className = "act edit";
+      edit.textContent = "\u270e";
+      edit.title = "Rename";
+      edit.addEventListener("click", () => {
+        this._editing = slot.id;
+        this._lastSig = null;
+        this._update();
+      });
+
+      const save = document.createElement("button");
+      save.className = "act save";
+      save.textContent = "Save";
+      save.addEventListener("click", () => {
+        if (slot.filled) {
+          const ok = confirm(
+            `Overwrite "${slot.label}"?\n\nSaved ${fmtAge(slot.age_seconds)}. The previous contents are kept as a backup.`
+          );
+          if (!ok) return;
+        }
+        this._call("snapshot_save", { slot: slot.id }, "Save");
+      });
+
+      const load = document.createElement("button");
+      load.className = "act load";
+      load.textContent = "Load";
+      load.disabled = !slot.filled;
+      load.addEventListener("click", () => {
+        this._call("snapshot_load", { slot: slot.id }, `Load "${slot.label}"`);
+      });
+
+      row.append(meta, edit, save, load);
+      rows.appendChild(row);
+    }
+
+    dialog.appendChild(rows);
+
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent =
+      "Save current mix first? Saving here captures the desk before a load replaces it.";
+    dialog.appendChild(hint);
+
+    if (this._busy) {
+      const busy = document.createElement("p");
+      busy.className = "busy";
+      busy.textContent = `${this._busy}\u2026`;
+      dialog.appendChild(busy);
+    }
+
+    if (summary.undo) {
+      const undo = document.createElement("div");
+      undo.className = "undo";
+      const text = document.createElement("span");
+      text.textContent = `Undo: ${summary.undo.kind === "undo" ? "undo" : `loaded ${summary.undo.label || "a slot"}`}, ${fmtAge(
+        summary.undo.age_seconds
+      )}`;
+      const btn = document.createElement("button");
+      btn.className = "act";
+      btn.textContent = "Undo";
+      btn.addEventListener("click", () => this._call("undo_apply", {}, "Undo"));
+      undo.append(text, btn);
+      dialog.appendChild(undo);
+    }
+
+    const footer = document.createElement("footer");
+    const close = document.createElement("button");
+    close.className = "act";
+    close.textContent = "Close";
+    close.addEventListener("click", () => this._close());
+    footer.appendChild(close);
+    dialog.appendChild(footer);
+
+    overlay.appendChild(dialog);
+    root.appendChild(overlay);
+  }
+}
+
+customElements.define("yamaha-tf-snapshots", YamahaTFSnapshots);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "yamaha-tf-snapshots",
+  name: "Yamaha TF Snapshots",
+  description: "Snapshot save and load dialog for the Yamaha TF console.",
+});
