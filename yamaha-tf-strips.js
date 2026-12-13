@@ -132,8 +132,6 @@ class YamahaTFStrips extends HTMLElement {
 
     const row = document.createElement("div");
     row.className = "row";
-    // A small bank gets to stretch and fill the row instead of leaving dead space.
-    row.classList.toggle("fit", ids.length <= 9);
     for (const levelId of ids) row.appendChild(this._buildStrip(this._meta(levelId)));
     chassis.appendChild(row);
     root.appendChild(chassis);
@@ -351,10 +349,13 @@ class YamahaTFStrips extends HTMLElement {
         color: #9aa4b1; font: 600 11px/1 system-ui, sans-serif;
         letter-spacing: .16em; text-transform: uppercase; padding: 2px 4px 10px;
       }
-      .row { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
-      .row.fit .strip { flex: 1 1 0; max-width: 130px; }
+      .row {
+        display: flex; gap: 5px; padding-bottom: 4px;
+        justify-content: center; overflow: visible;
+      }
       .strip {
-        flex: 0 0 60px; display: flex; flex-direction: column; align-items: center;
+        flex: 1 1 0; min-width: 0; max-width: 150px;
+        display: flex; flex-direction: column; align-items: center;
         gap: 4px; padding: 6px 4px 8px; border-radius: 8px;
         background: linear-gradient(#1b1f24, #121519);
         border: 1px solid #23282f; transition: border-color .12s, box-shadow .12s;
@@ -454,10 +455,11 @@ class YamahaTFStrips extends HTMLElement {
         font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
         color: #cfe3f5; min-height: 11px; letter-spacing: .02em;
       }
-      @media (max-width: 420px) {
-        .strip { flex-basis: 52px; }
-        .faderwrap { height: 170px; }
+      @media (max-width: 560px) {
+        .faderwrap { height: 175px; }
         .scale { width: 15px; flex-basis: 15px; }
+        .scale i { font-size: 6px; }
+        .readout { font-size: 9px; }
       }
     `;
   }
