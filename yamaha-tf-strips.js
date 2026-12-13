@@ -119,6 +119,8 @@ class YamahaTFStrips extends HTMLElement {
 
     const row = document.createElement("div");
     row.className = "row";
+    // A small bank gets to stretch and fill the row instead of leaving dead space.
+    row.classList.toggle("fit", ids.length <= 9);
     for (const levelId of ids) row.appendChild(this._buildStrip(this._meta(levelId)));
     chassis.appendChild(row);
     root.appendChild(chassis);
@@ -332,6 +334,7 @@ class YamahaTFStrips extends HTMLElement {
         letter-spacing: .16em; text-transform: uppercase; padding: 2px 4px 10px;
       }
       .row { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+      .row.fit .strip { flex: 1 1 0; max-width: 130px; }
       .strip {
         flex: 0 0 60px; display: flex; flex-direction: column; align-items: center;
         gap: 4px; padding: 6px 4px 8px; border-radius: 8px;
