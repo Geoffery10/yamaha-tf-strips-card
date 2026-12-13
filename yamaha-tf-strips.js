@@ -108,8 +108,8 @@ class YamahaTFStrips extends HTMLElement {
     return {
       levelId,
       switchId,
-      // A master strip has no channel number, so it carries an M badge instead.
-      number: channel === null ? "M" : channel,
+      // Master and FX strips have no channel number, so they carry a short badge.
+      number: channel !== null ? channel : /fx[_-]?\d+/i.test(levelId) ? "FX" : "M",
       label: label || (isStereo ? "StIn" : "Ch"),
       stereo: isStereo,
     };
