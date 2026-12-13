@@ -162,10 +162,6 @@ class YamahaTFStrips extends HTMLElement {
     el.className = "strip";
     el.innerHTML = `
       <button class="sel" tabindex="0" aria-label="Select channel ${meta.number}">SEL</button>
-      <div class="gain">
-        <span class="peak">PEAK</span>
-        <div class="gainmarks"><i>&#8722;20</i><i>&#8722;40</i></div>
-      </div>
       <button class="on" tabindex="0" aria-label="Channel on"><span>ON</span></button>
       <div class="scribble"><span>${meta.label}</span></div>
       <div class="chnum">${meta.number}</div>
@@ -492,21 +488,6 @@ class YamahaTFStrips extends HTMLElement {
       .strip.selected .sel {
         background: #16334f; color: #bcd8ff; border-color: #2d6ea8;
       }
-      .gain {
-        width: 100%; display: flex; align-items: center; gap: 3px;
-        padding: 0 1px;
-      }
-      .peak {
-        flex: 0 0 auto; font: 700 7px/1 system-ui, sans-serif; color: #78828d;
-        letter-spacing: .04em;
-      }
-      .gainmarks {
-        flex: 1; display: flex; flex-direction: column; align-items: flex-end;
-        justify-content: center; gap: 2px;
-        font: 600 7px/1 system-ui, sans-serif; font-style: normal; color: #78828d;
-        border-right: 1px solid #333a42; padding-right: 2px;
-      }
-      .gainmarks i { font-style: normal; }
       .on {
         width: 100%; padding: 5px 0; border-radius: 5px; cursor: pointer;
         border: 1px solid #2c323a; background: #1d2228; color: #6f7a86;
