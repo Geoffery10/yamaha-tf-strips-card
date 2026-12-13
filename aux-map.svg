@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080"><style>.wall{fill:none;stroke:#8a949f;stroke-width:2.5;vector-effect:non-scaling-stroke}.pt{fill:#1b1f24;stroke:#8a949f;stroke-width:2.5;cursor:pointer;transition:fill .15s,stroke .15s;vector-effect:non-scaling-stroke}.pt:hover{stroke:#cfd8e2}.pt.active{fill:#2f7fd0;stroke:#bcd8ff;filter:drop-shadow(0 0 8px rgba(70,161,255,.8))}</style><path d="M 325.003906 120.199219 L 882.785156 120.199219 L 882.785156 856.519531 L 146.464844 856.519531 L 146.464844 304.355469 Z M 325.003906 120.199219 " class="wall"/><path d="M 146.464844 444.628906 C 146.464844 444.628906 325.410156 441.351562 400.789062 351.550781 C 476.167969 261.75 480.765625 121.507812 480.765625 121.507812 " class="wall"/><circle id="stream" cx="67" cy="55" r="24" class="pt"><title>stream</title></circle><circle id="sl_front" cx="314" cy="120" r="24" class="pt"><title>sl_front</title></circle><circle id="sr_front" cx="470" cy="206" r="24" class="pt"><title>sr_front</title></circle><circle id="sl_back" cx="247" cy="434" r="24" class="pt"><title>sl_back</title></circle><circle id="sr_back" cx="600" cy="300" r="24" class="pt"><title>sr_back</title></circle><circle id="main" cx="564" cy="548" r="24" class="pt"><title>main</title></circle><circle id="lobby" cx="981" cy="734" r="24" class="pt"><title>lobby</title></circle></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1080 1080">
+  <defs>
+    <style>
+      .cls-1{fill:#ffffff;stroke:#000000;stroke-width:6;stroke-miterlimit:10}
+      .cls-2{fill:#ffffff;stroke:#000000;stroke-width:5;stroke-miterlimit:10}
+    </style>
+  </defs>
+  <style>.cls-1{fill:rgba(255,255,255,.05);stroke:#8a949f}.cls-2{fill:#1b1f24;stroke:#8a949f}circle{cursor:pointer;transition:fill .15s,stroke .15s}circle:hover{stroke:#cfd8e2}circle.active{fill:#2f7fd0;stroke:#bcd8ff;filter:drop-shadow(0 0 8px rgba(70,161,255,.85))}</style>
+  <title>Artboard 1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <polygon points="325.003,120.198 882.786,120.198 882.786,856.521 146.463,856.521 146.463,304.355" class="cls-1"/>
+    <path d="M146.463 444.628 C146.463 444.628 325.409 441.35 400.789 351.55 C476.169 261.749 480.764 121.509 480.764 121.509" class="cls-2"/>
+    <circle id="SR_Back" data-name="SR Back" cx="146.463" cy="304.355" r="24.253" class="cls-2"/>
+    <circle id="SL_Back" data-name="SL Back" cx="313.614" cy="120.198" r="24.253" class="cls-2"/>
+    <circle id="SL_Front" data-name="SL Front" cx="470.519" cy="206.034" r="24.253" class="cls-2"/>
+    <circle id="SR_Front" data-name="SR Front" cx="246.755" cy="433.485" r="24.253" class="cls-2"/>
+    <circle id="Main" cx="564.253" cy="547.538" r="24.253" class="cls-2"/>
+    <circle id="Live" cx="67.4" cy="55.305" r="24.253" class="cls-2"/>
+    <circle id="Lobby" cx="981.137" cy="733.694" r="24.253" class="cls-2"/>
+  </g>
+</svg>
