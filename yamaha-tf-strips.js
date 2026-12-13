@@ -80,7 +80,7 @@ class YamahaTFStrips extends HTMLElement {
   }
 
   _num(id) {
-    const m = id.match(/_(?:ch|st)_(\d+)_/);
+    const m = id.match(/(?:ch|st)_(\d+)_/);
     return m ? parseInt(m[1], 10) : 0;
   }
 
