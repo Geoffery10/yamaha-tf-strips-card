@@ -359,14 +359,14 @@ class YamahaTFStrips extends HTMLElement {
         padding: 0 1px;
       }
       .peak {
-        flex: 0 0 auto; font: 700 6px/1 system-ui, sans-serif; color: #4a535c;
+        flex: 0 0 auto; font: 700 7px/1 system-ui, sans-serif; color: #78828d;
         letter-spacing: .04em;
       }
       .gainmarks {
         flex: 1; display: flex; flex-direction: column; align-items: flex-end;
         justify-content: center; gap: 2px;
-        font: 500 6px/1 system-ui, sans-serif; font-style: normal; color: #454e57;
-        border-right: 1px solid #2a3037; padding-right: 2px;
+        font: 600 7px/1 system-ui, sans-serif; font-style: normal; color: #78828d;
+        border-right: 1px solid #333a42; padding-right: 2px;
       }
       .gainmarks i { font-style: normal; }
       .on {
@@ -398,13 +398,13 @@ class YamahaTFStrips extends HTMLElement {
       }
       .chnum.foot { width: 24px; margin-top: 1px; font-size: 9px; opacity: .85; }
       .faderwrap { display: flex; gap: 2px; align-items: stretch; height: 200px; width: 100%; }
-      .scale { position: relative; width: 17px; flex: 0 0 17px; }
+      .scale { position: relative; width: 21px; flex: 0 0 21px; }
       .scale i {
-        position: absolute; right: 1px; transform: translateY(50%);
-        font: 500 6px/1 system-ui, sans-serif; font-style: normal; color: #5d6771;
-        white-space: nowrap;
+        position: absolute; right: 2px; transform: translateY(50%);
+        font: 600 7px/1 system-ui, sans-serif; font-style: normal; color: #aab4bf;
+        white-space: nowrap; text-shadow: 0 0 3px rgba(0,0,0,.9);
       }
-      .scale i.unity { color: #d7e2ee; font-weight: 700; }
+      .scale i.unity { color: #ffffff; font-weight: 700; font-size: 8px; }
       .track {
         position: relative; flex: 1; background: #cdd2d8; border-radius: 4px;
         cursor: ns-resize; touch-action: none; outline: none;
