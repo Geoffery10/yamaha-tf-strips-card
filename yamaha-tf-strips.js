@@ -1,15 +1,19 @@
 /* Yamaha TF Strips Card
  *
- * Vertical faders with an ON button at the top, styled after a Yamaha TF
- * console: dark chassis, silver fader lane, scribble strip, dB scale with a
- * highlighted unity mark.
+ * A vertical channel strip laid out like the desk itself, top to bottom:
+ *   SEL  ->  PEAK with the -20 / -40 gain marks  ->  ON  ->  label  ->
+ *   channel number  ->  fader with the printed scale  ->  channel number
+ *
+ * Fader scale reads 10, 5, 0, -5, -10, -20, -30, -40, -50, -60, -inf, spaced by the
+ * taper rather than evenly, because that is where the desk's own marks sit.
  *
  * No build step. One file, one custom element.
  */
 
-const SCALE = [10, 0, -10, -20, -30, -40, -50, -60, -80];
+const SCALE = [10, 5, 0, -5, -10, -20, -30, -40, -50, -60, "inf"];
 const DB_MIN = -80;
 const DB_MAX = 10;
+const CAP_H = 22;
 
 /** Fader taper: more travel around unity than a straight dB line gives. */
 function posToDb(pos) {
@@ -35,6 +39,7 @@ class YamahaTFStrips extends HTMLElement {
     this._hass = null;
     this._strips = new Map();
     this._built = false;
+    this._selected = null;
     this.attachShadow({ mode: "open" });
   }
 
@@ -53,23 +58,14 @@ class YamahaTFStrips extends HTMLElement {
   }
 
   getCardSize() {
-    return 8;
+    return 9;
   }
 
   set hass(hass) {
     this._hass = hass;
     if (!this.isConnected) return;
-    if (!this._built) {
-      this._render();
-    } else {
-      this._sync();
-    }
-  }
-
-  disconnectedCallback() {
-    for (const strip of this._strips.values()) {
-      if (strip.raf) cancelAnimationFrame(strip.raf);
-    }
+    if (!this._built) this._render();
+    else this._sync();
   }
 
   /* ---------- setup ---------- */
@@ -78,8 +74,7 @@ class YamahaTFStrips extends HTMLElement {
     if (Array.isArray(this._config.entities) && this._config.entities.length) {
       return this._config.entities.filter((e) => typeof e === "string");
     }
-    const states = this._hass.states;
-    return Object.keys(states)
+    return Object.keys(this._hass.states)
       .filter((id) => /^number\.(ch|st)_\d+.*_level$/.test(id))
       .sort((a, b) => this._num(a) - this._num(b) || a.localeCompare(b));
   }
@@ -94,15 +89,13 @@ class YamahaTFStrips extends HTMLElement {
     const switchId = levelId.replace(/^number\./, "switch.").replace(/_level$/, "");
     const isStereo = /^number\.st_/.test(levelId);
     let label = (state && state.attributes.friendly_name) || levelId;
-    label = label.replace(/\s*level$/i, "");
-    label = label.replace(/^(Ch|ST)\s*\d+\s*/i, "").trim();
-    if (!label) label = isStereo ? "StIn" : "Ch";
+    label = label.replace(/\s*level$/i, "").replace(/^(Ch|ST)\s*\d+\s*/i, "").trim();
     return {
       levelId,
       switchId,
       number: this._num(levelId),
-      label,
-      prefix: isStereo ? "ST" : "CH",
+      label: label || (isStereo ? "StIn" : "Ch"),
+      stereo: isStereo,
     };
   }
 
@@ -126,10 +119,7 @@ class YamahaTFStrips extends HTMLElement {
 
     const row = document.createElement("div");
     row.className = "row";
-
-    for (const levelId of ids) {
-      row.appendChild(this._buildStrip(this._meta(levelId)));
-    }
+    for (const levelId of ids) row.appendChild(this._buildStrip(this._meta(levelId)));
     chassis.appendChild(row);
     root.appendChild(chassis);
 
@@ -137,40 +127,55 @@ class YamahaTFStrips extends HTMLElement {
     this._sync();
   }
 
+  _scaleHtml() {
+    const marks = SCALE.map((v) => {
+      const db = v === "inf" ? DB_MIN : v;
+      const bottom = dbToPos(db) * 100;
+      const unity = v === 0;
+      const text = v === "inf" ? "\u2212\u221e" : v > 0 ? `+${v}` : `${v}`;
+      return `<i class="${unity ? "unity" : ""}" style="bottom:${bottom.toFixed(2)}%">${text}</i>`;
+    }).join("");
+    return marks;
+  }
+
   _buildStrip(meta) {
     const el = document.createElement("div");
     el.className = "strip";
     el.innerHTML = `
-      <div class="num">${meta.number}</div>
+      <button class="sel" tabindex="0" aria-label="Select channel ${meta.number}">SEL</button>
+      <div class="gain">
+        <span class="peak">PEAK</span>
+        <div class="gainmarks"><i>&#8722;20</i><i>&#8722;40</i></div>
+      </div>
       <button class="on" tabindex="0" aria-label="Channel on"><span>ON</span></button>
       <div class="scribble"><span>${meta.label}</span></div>
+      <div class="chnum">${meta.number}</div>
       <div class="faderwrap">
-        <div class="scale">
-          ${SCALE.map((v) => `<i data-db="${v}" class="${v === 0 ? "unity" : ""}">${v === 0 ? "0" : v === -80 ? "&#8722;&#8734;" : v}</i>`).join("")}
-        </div>
+        <div class="scale">${this._scaleHtml()}</div>
         <div class="track" role="slider" tabindex="0" aria-valuemin="${DB_MIN}" aria-valuemax="${DB_MAX}">
           <div class="fill"></div>
           <div class="cap"><span class="groove"></span></div>
         </div>
       </div>
       <div class="readout">&nbsp;</div>
-      <div class="type">${meta.prefix}</div>
+      <div class="chnum foot">${meta.number}</div>
     `;
 
     const track = el.querySelector(".track");
     const onBtn = el.querySelector(".on");
+    const selBtn = el.querySelector(".sel");
     const strip = {
       meta,
       el,
       track,
       onBtn,
+      selBtn,
       cap: el.querySelector(".cap"),
       fill: el.querySelector(".fill"),
       readout: el.querySelector(".readout"),
       dragging: false,
       localDb: null,
       lastSent: 0,
-      raf: 0,
     };
     this._strips.set(meta.levelId, strip);
 
@@ -181,6 +186,7 @@ class YamahaTFStrips extends HTMLElement {
         this._toggle(strip);
       }
     });
+    selBtn.addEventListener("click", () => this._select(strip));
 
     const move = (ev) => {
       if (!strip.dragging) return;
@@ -206,7 +212,7 @@ class YamahaTFStrips extends HTMLElement {
       try {
         track.releasePointerCapture(ev.pointerId);
       } catch (_) {
-        /* pointer already released */
+        /* already released */
       }
       this._sendLevel(strip, true);
     };
@@ -257,11 +263,15 @@ class YamahaTFStrips extends HTMLElement {
   _paint(strip) {
     const db = strip.localDb != null ? strip.localDb : this._db(strip);
     const pos = dbToPos(db);
-    strip.cap.style.bottom = `calc(${(pos * 100).toFixed(2)}% - 11px)`;
+    strip.cap.style.bottom = `calc(${(pos * 100).toFixed(2)}% - ${CAP_H / 2}px)`;
     strip.fill.style.height = `${(pos * 100).toFixed(2)}%`;
-    strip.readout.textContent = db <= DB_MIN + 0.01 ? "\u2212\u221e" : `${db > 0 ? "+" : ""}${db.toFixed(1)}`;
+    strip.readout.textContent =
+      db <= DB_MIN + 0.01 ? "\u2212\u221e" : `${db > 0 ? "+" : ""}${db.toFixed(1)}`;
     strip.track.setAttribute("aria-valuenow", db.toFixed(1));
-    strip.track.setAttribute("aria-valuetext", db <= DB_MIN + 0.01 ? "minus infinity" : `${db.toFixed(1)} decibels`);
+    strip.track.setAttribute(
+      "aria-valuetext",
+      db <= DB_MIN + 0.01 ? "minus infinity" : `${db.toFixed(1)} decibels`
+    );
   }
 
   _sync() {
@@ -271,6 +281,7 @@ class YamahaTFStrips extends HTMLElement {
       const on = this._stateOf(strip, strip.meta.switchId);
       const unavailable = level === "unavailable";
       strip.el.classList.toggle("unavailable", unavailable);
+      strip.el.classList.toggle("selected", this._selected === strip.meta.levelId);
       strip.onBtn.classList.toggle("lit", on === "on");
       strip.onBtn.classList.toggle("unknown", on !== "on" && on !== "off");
       strip.onBtn.disabled = unavailable;
@@ -291,15 +302,19 @@ class YamahaTFStrips extends HTMLElement {
     });
   }
 
+  _select(strip) {
+    this._selected = this._selected === strip.meta.levelId ? null : strip.meta.levelId;
+    this._sync();
+  }
+
   _sendLevel(strip, force) {
     if (!this._hass || strip.localDb == null) return;
     const now = Date.now();
     if (!force && now - strip.lastSent < 120) return;
     strip.lastSent = now;
-    const value = Math.round(strip.localDb * 10) / 10;
     this._hass.callService("number", "set_value", {
       entity_id: strip.meta.levelId,
-      value,
+      value: Math.round(strip.localDb * 10) / 10,
     });
   }
 
@@ -314,29 +329,47 @@ class YamahaTFStrips extends HTMLElement {
       }
       .head {
         color: #9aa4b1; font: 600 11px/1 system-ui, sans-serif;
-        letter-spacing: .16em; text-transform: uppercase;
-        padding: 2px 4px 10px;
+        letter-spacing: .16em; text-transform: uppercase; padding: 2px 4px 10px;
       }
-      .row {
-        display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;
-        scrollbar-width: thin;
-      }
+      .row { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
       .strip {
-        flex: 0 0 62px; display: flex; flex-direction: column; align-items: center;
-        gap: 5px; padding: 6px 4px 8px; border-radius: 8px;
+        flex: 0 0 60px; display: flex; flex-direction: column; align-items: center;
+        gap: 4px; padding: 6px 4px 8px; border-radius: 8px;
         background: linear-gradient(#1b1f24, #121519);
-        border: 1px solid #23282f;
+        border: 1px solid #23282f; transition: border-color .12s, box-shadow .12s;
+      }
+      .strip.selected {
+        border-color: #46a1ff;
+        box-shadow: 0 0 0 1px rgba(70,161,255,.5), 0 0 12px rgba(70,161,255,.25);
       }
       .strip.unavailable { opacity: .45; }
-      .num {
-        width: 100%; text-align: center; font: 700 11px/1.6 system-ui, sans-serif;
-        color: #12161a; background: #b9c0c8; border-radius: 3px;
+      .sel {
+        width: 100%; padding: 3px 0; border-radius: 4px; cursor: pointer;
+        border: 1px solid #2c323a; background: #171b20; color: #7d8894;
+        font: 700 8px/1.4 system-ui, sans-serif; letter-spacing: .1em;
+      }
+      .strip.selected .sel {
+        background: #16334f; color: #bcd8ff; border-color: #2d6ea8;
+      }
+      .gain {
+        width: 100%; display: flex; align-items: center; gap: 3px;
+        padding: 0 1px;
+      }
+      .peak {
+        flex: 0 0 auto; font: 700 6px/1 system-ui, sans-serif; color: #4a535c;
         letter-spacing: .04em;
       }
+      .gainmarks {
+        flex: 1; display: flex; flex-direction: column; align-items: flex-end;
+        justify-content: center; gap: 2px;
+        font: 500 6px/1 system-ui, sans-serif; font-style: normal; color: #454e57;
+        border-right: 1px solid #2a3037; padding-right: 2px;
+      }
+      .gainmarks i { font-style: normal; }
       .on {
         width: 100%; padding: 5px 0; border-radius: 5px; cursor: pointer;
-        border: 1px solid #2c323a; background: #1d2228;
-        color: #6f7a86; font: 700 10px/1 system-ui, sans-serif; letter-spacing: .1em;
+        border: 1px solid #2c323a; background: #1d2228; color: #6f7a86;
+        font: 700 10px/1 system-ui, sans-serif; letter-spacing: .1em;
         transition: background .12s, color .12s, box-shadow .12s;
       }
       .on.lit {
@@ -348,23 +381,27 @@ class YamahaTFStrips extends HTMLElement {
       .on:disabled { cursor: default; }
       .scribble {
         width: 100%; background: #d6dae0; border-radius: 3px; padding: 3px 2px;
-        min-height: 30px; display: flex; align-items: center; justify-content: center;
+        min-height: 28px; display: flex; align-items: center; justify-content: center;
         box-shadow: inset 0 -1px 0 #aab1ba;
       }
       .scribble span {
-        font: 600 9px/1.15 system-ui, sans-serif; color: #10141a;
-        text-align: center; overflow: hidden; display: -webkit-box;
-        -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word;
+        font: 600 9px/1.15 system-ui, sans-serif; color: #10141a; text-align: center;
+        overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical; word-break: break-word;
       }
-      .faderwrap { display: flex; gap: 2px; align-items: stretch; height: 190px; width: 100%; }
-      .scale {
-        display: flex; flex-direction: column; justify-content: space-between;
-        align-items: flex-end; width: 16px; padding: 0 1px;
+      .chnum {
+        width: 100%; text-align: center; font: 700 10px/1.5 system-ui, sans-serif;
+        color: #12161a; background: #b9c0c8; border-radius: 3px; letter-spacing: .04em;
       }
+      .chnum.foot { width: 24px; margin-top: 1px; font-size: 9px; opacity: .85; }
+      .faderwrap { display: flex; gap: 2px; align-items: stretch; height: 200px; width: 100%; }
+      .scale { position: relative; width: 17px; flex: 0 0 17px; }
       .scale i {
-        font: 500 7px/1 system-ui, sans-serif; font-style: normal; color: #5d6771;
+        position: absolute; right: 1px; transform: translateY(50%);
+        font: 500 6px/1 system-ui, sans-serif; font-style: normal; color: #5d6771;
+        white-space: nowrap;
       }
-      .scale i.unity { color: #c9d3de; font-weight: 700; }
+      .scale i.unity { color: #d7e2ee; font-weight: 700; }
       .track {
         position: relative; flex: 1; background: #cdd2d8; border-radius: 4px;
         cursor: ns-resize; touch-action: none; outline: none;
@@ -373,32 +410,28 @@ class YamahaTFStrips extends HTMLElement {
       .track:focus-visible { box-shadow: inset 0 0 0 2px #46a1ff; }
       .fill {
         position: absolute; left: 0; right: 0; bottom: 0;
-        background: linear-gradient(#3a3f46, #22262b); opacity: .55;
-        border-radius: 4px;
+        background: linear-gradient(#3a3f46, #22262b); opacity: .55; border-radius: 4px;
       }
       .cap {
-        position: absolute; left: -3px; right: -3px; height: 22px; bottom: 0;
+        position: absolute; left: -3px; right: -3px; height: ${CAP_H}px; bottom: 0;
         background: linear-gradient(#4a5058, #1b1f23);
         border: 1px solid #0a0c0e; border-radius: 4px;
         box-shadow: 0 2px 4px rgba(0,0,0,.5), inset 0 1px 0 #6c737c;
-        display: flex; align-items: center; justify-content: center;
-        pointer-events: none;
+        display: flex; align-items: center; justify-content: center; pointer-events: none;
       }
       .groove {
-        display: block; width: 70%; height: 4px; border-radius: 2px;
-        background: #0b0d0f; box-shadow: inset 0 1px 2px rgba(0,0,0,.9), 0 1px 0 #5a616a;
+        display: block; width: 70%; height: 4px; border-radius: 2px; background: #0b0d0f;
+        box-shadow: inset 0 1px 2px rgba(0,0,0,.9), 0 1px 0 #5a616a;
       }
       .track.active .cap { box-shadow: 0 0 10px rgba(70,161,255,.6), inset 0 1px 0 #7d858f; }
       .readout {
         font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-        color: #cfe3f5; min-height: 12px; letter-spacing: .02em;
-      }
-      .type {
-        font: 600 7px/1 system-ui, sans-serif; color: #59636d; letter-spacing: .14em;
+        color: #cfe3f5; min-height: 11px; letter-spacing: .02em;
       }
       @media (max-width: 420px) {
-        .strip { flex-basis: 54px; }
-        .faderwrap { height: 160px; }
+        .strip { flex-basis: 52px; }
+        .faderwrap { height: 170px; }
+        .scale { width: 15px; flex-basis: 15px; }
       }
     `;
   }
@@ -410,5 +443,5 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "yamaha-tf-strips",
   name: "Yamaha TF Strips",
-  description: "Vertical faders with ON buttons, styled after a Yamaha TF console.",
+  description: "Vertical channel strips laid out like a Yamaha TF console.",
 });
