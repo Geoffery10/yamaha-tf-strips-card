@@ -11,6 +11,19 @@
  */
 
 const SCALE = [10, 5, 0, -5, -10, -20, -30, -40, -50, -60, "inf"];
+
+/** The desk's own label colours, keyed by the names it reports. */
+const CHANNEL_COLORS = {
+  Blue: "#2f7fd0",
+  SkyBlue: "#46bcd8",
+  Yellow: "#e6c53c",
+  Orange: "#e0802c",
+  Red: "#d0403f",
+  Purple: "#8a63d2",
+  Green: "#3fa85e",
+  Pink: "#d96aa8",
+  Off: "#2a3037",
+};
 const DB_MIN = -80;
 const DB_MAX = 10;
 const CAP_H = 22;
@@ -152,6 +165,7 @@ class YamahaTFStrips extends HTMLElement {
       <button class="on" tabindex="0" aria-label="Channel on"><span>ON</span></button>
       <div class="scribble"><span>${meta.label}</span></div>
       <div class="chnum">${meta.number}</div>
+      <div class="colorbar"></div>
       <div class="faderwrap">
         <div class="scale">${this._scaleHtml()}</div>
         <div class="track" role="slider" tabindex="0" aria-valuemin="${DB_MIN}" aria-valuemax="${DB_MAX}">
@@ -175,6 +189,7 @@ class YamahaTFStrips extends HTMLElement {
       cap: el.querySelector(".cap"),
       fill: el.querySelector(".fill"),
       readout: el.querySelector(".readout"),
+      colorbar: el.querySelector(".colorbar"),
       dragging: false,
       localDb: null,
       lastSent: 0,
@@ -287,6 +302,9 @@ class YamahaTFStrips extends HTMLElement {
       strip.onBtn.classList.toggle("lit", on === "on");
       strip.onBtn.classList.toggle("unknown", on !== "on" && on !== "off");
       strip.onBtn.disabled = unavailable;
+      const colour = this._hass.states[strip.meta.levelId]?.attributes?.channel_color;
+      strip.colorbar.style.background =
+        CHANNEL_COLORS[colour] || CHANNEL_COLORS.Off;
       if (!strip.dragging) {
         strip.localDb = null;
         this._paint(strip);
@@ -397,6 +415,11 @@ class YamahaTFStrips extends HTMLElement {
         color: #12161a; background: #b9c0c8; border-radius: 3px; letter-spacing: .04em;
       }
       .chnum.foot { width: 24px; margin-top: 1px; font-size: 9px; opacity: .85; }
+      .colorbar {
+        width: 100%; height: 5px; border-radius: 2px; background: #2a3037;
+        box-shadow: inset 0 0 0 1px rgba(0,0,0,.5);
+        transition: background .15s;
+      }
       .faderwrap { display: flex; gap: 2px; align-items: stretch; height: 200px; width: 100%; }
       .scale { position: relative; width: 21px; flex: 0 0 21px; }
       .scale i {
