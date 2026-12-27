@@ -48,3 +48,20 @@ shows comes from Home Assistant, and every write goes through a service call.
 
 This moves real audio if it is pointed at a live console. Try one channel with someone
 listening before letting it near a service.
+
+## Live meters
+
+With the matching integration, each strip shows relative signal, not fader gain.
+Inputs read before HPF (stereo before EQ), even when muted or targeting AUX.
+Master, FX and AUX read post-ON. The master strip shows all 20 AUX outputs for
+users with full entity read access. Hover a bar for its raw value. The printed
+dB scale is for the fader only. Bars disappear when the stream goes stale.
+
+Set `meters: false` to disable or `aux_meters: false` to hide AUX.
+
+Bars grow green to yellow to red, with a 900 ms red peak hold. These are
+relative warnings, **not a verified TF clip flag**. The default yellow and red
+thresholds `[106, 123]` approximate -20 and -3 dBFS using Yamaha's PC-series
+RCP table. TF1 pre/post differences support 1 count per dB, but the absolute
+reference still needs comparison with a physical desk. Set `meter_thresholds`
+to two increasing raw integers (1–127) to adjust the bars on this card.
