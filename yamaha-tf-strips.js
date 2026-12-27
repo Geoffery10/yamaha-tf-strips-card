@@ -4,9 +4,7 @@
  *   ON  ->  label  ->  channel number  ->  colour bar  ->
  *   fader with the printed scale  ->  channel number
  *
- * There is deliberately no PEAK / -20 / -40 indicator: the desk does not publish
- * channel meters over RCP, and a peak lamp that could never light from real signal
- * would be worse than none.
+ * Meter data comes from the TF subscription, independent of fader position.
  *
  * Fader scale reads 10, 5, 0, -5, -10, -20, -30, -40, -50, -60, -inf, spaced by the
  * taper rather than evenly, because that is where the desk's own marks sit.
@@ -67,6 +65,7 @@ class YamahaTFStrips extends HTMLElement {
   }
 
   setConfig(config) {
+    this._stopMeters();
     this._config = config || {};
     this._built = false;
     this._strips.clear();
@@ -82,6 +81,7 @@ class YamahaTFStrips extends HTMLElement {
     if (!this.isConnected) return;
     if (!this._built) this._render();
     else this._sync();
+    this._startMeters();
   }
 
   /* ---------- setup ---------- */
@@ -104,15 +104,15 @@ class YamahaTFStrips extends HTMLElement {
   _meta(levelId) {
     const state = this._hass.states[levelId];
     const switchId = levelId.replace(/^number\./, "switch.").replace(/_level$/, "");
-    const isStereo = /^number\.st_/.test(levelId);
+    const isStereo = /[._]st_\d+_/.test(levelId);
     let label = (state && state.attributes.friendly_name) || levelId;
-    label = label.replace(/\s*level$/i, "").replace(/^(Ch|ST)\s*\d+\s*/i, "").trim();
-    const channel = this._num(levelId);
+    label = label.replace(/^Yamaha TF \([^)]+\)\s*/i, "").replace(/\s*level$/i, "").replace(/^(Ch|ST)\s*\d+\s*/i, "").trim();
+    const channel = state?.attributes.channel ?? this._num(levelId);
     return {
       levelId,
       switchId,
       // Master and FX strips have no channel number, so they carry a short badge.
-      number: channel !== null ? channel : /fx[_-]?\d+/i.test(levelId) ? "FX" : "M",
+      number: state?.attributes.fx_return ? "FX" : channel !== null ? channel : /fx[_-]?\d+/i.test(levelId) ? "FX" : "M",
       label: label || (isStereo ? "StIn" : "Ch"),
       stereo: isStereo,
     };
@@ -144,6 +144,95 @@ class YamahaTFStrips extends HTMLElement {
 
     this._built = true;
     this._sync();
+    this._startMeters();
+  }
+
+  connectedCallback() {
+    if (this._hass) this.hass = this._hass;
+  }
+
+  disconnectedCallback() {
+    this._stopMeters();
+  }
+
+  _stopMeters() {
+    const old = this._feed;
+    this._feed = null;
+    if (old) {
+      clearInterval(old.timer);
+      old.subscription.then((stop) => stop?.()).catch(() => {});
+    }
+    for (const node of this.shadowRoot.querySelectorAll(".meter-bank")) node.remove();
+  }
+
+  _startMeters() {
+    const conn = this._hass?.connection;
+    if (this._feed?.conn === conn || !this.isConnected) return;
+    this._stopMeters();
+    if (!conn?.subscribeMessage || !this._strips.size || this._config.meters === false) return;
+    const feed = this._feed = { conn, banks: new Map() };
+    feed.subscription = conn.subscribeMessage((event) => {
+      if (this._feed !== feed) return;
+      for (const [key, values] of Object.entries(event)) {
+        const aux = key.endsWith(":aux");
+        const id = aux ? key.slice(0, -4) : key;
+        const strip = this._strips.get(id);
+        if (!strip || (aux && this._config.aux_meters === false)) continue;
+        let bank = feed.banks.get(key);
+        if (!bank) {
+          bank = this._makeBank(strip, values.length, aux);
+          feed.banks.set(key, bank);
+        }
+        bank.last = performance.now();
+        bank.el.hidden = false;
+        values.forEach((value, i) => {
+          const lane = bank.lanes[i];
+          lane.style.setProperty("--empty", `${100 * (1 - Math.min(1, value / 127))}%`);
+          if (value >= bank.peak) lane.peakUntil = performance.now() + 900;
+          lane.classList.toggle("peaking", performance.now() < lane.peakUntil);
+          lane.title = `${lane.dataset.name}: ${value} (raw)`;
+        });
+      }
+    }, { type: "yamaha_tf/meters", entities: [...this._strips.keys()] });
+    feed.subscription.catch(() => {
+      // Older integration or unavailable permission: controls keep working.
+      if (this._feed === feed) clearInterval(feed.timer);
+    });
+    feed.timer = setInterval(() => {
+      for (const bank of feed.banks.values()) {
+        if (performance.now() - bank.last > 1500) {
+          bank.el.hidden = true;
+        }
+      }
+    }, 250);
+  }
+
+  _makeBank(strip, count, aux) {
+    const el = document.createElement("div");
+    const horizontal = strip.horizontal || aux;
+    el.className = `meter-bank ${aux ? "aux" : horizontal ? "pair" : "input"}`;
+    const lanes = [];
+    // Relative warning bands based on Yamaha RCP level encoding. No dB readout.
+    const limits = this._config.meter_thresholds;
+    const valid = Array.isArray(limits) && limits.length === 2 && limits.every((v,i) =>
+      Number.isInteger(v) && v > 0 && v <= 127 && (!i || v > limits[i-1]));
+    const [warning, peak] = valid ? limits : [106, 123];
+    el.style.setProperty("--warn", `${100 * (warning - 1) / 127}%`);
+    el.style.setProperty("--peak", `${100 * (peak - 1) / 127}%`);
+    for (let i=0; i<count; i++) {
+      const lane = document.createElement("div");
+      lane.className = "meter-lane";
+      const label = aux ? `${i+1}` : count === 2 ? (i ? "R" : "L") : "";
+      lane.dataset.name = aux ? `AUX ${label} post ON` : count === 2 ? `${label} post ON` : "Input before processing";
+      if (horizontal) lane.dataset.label = label;
+      lane.appendChild(document.createElement("b"));
+      el.appendChild(lane);
+      lanes.push(lane);
+    }
+    if (aux) strip.el.closest(".chassis").appendChild(el);
+    else if (horizontal) strip.el.querySelector(".hfader").prepend(el);
+    else strip.el.querySelector(".faderwrap").appendChild(el);
+    return {el, lanes, peak};
   }
 
   _scaleHtml() {
@@ -165,7 +254,7 @@ class YamahaTFStrips extends HTMLElement {
     el.className = "strip";
     el.innerHTML = `
       <button class="on" tabindex="0" aria-label="Channel on"><span>ON</span></button>
-      <div class="scribble"><span>${meta.label}</span></div>
+      <div class="scribble"><span></span></div>
       <div class="chnum">${meta.number}</div>
       <div class="colorbar"></div>
       <div class="faderwrap">
@@ -179,6 +268,7 @@ class YamahaTFStrips extends HTMLElement {
       <div class="chnum foot">${meta.number}</div>
     `;
 
+    el.querySelector(".scribble span").textContent = meta.label;
     const track = el.querySelector(".track");
     const onBtn = el.querySelector(".on");
     const strip = {
@@ -354,7 +444,7 @@ class YamahaTFStrips extends HTMLElement {
     el.innerHTML = `
       <div class="hnumb">${meta.number}</div>
       <div class="hmeta">
-        <div class="scribble hlabel"><span>${meta.label}</span></div>
+        <div class="scribble hlabel"><span></span></div>
         <div class="colorbar"></div>
       </div>
       <button class="on" tabindex="0" aria-label="Channel on"><span>ON</span></button>
@@ -368,6 +458,7 @@ class YamahaTFStrips extends HTMLElement {
       <div class="readout">&nbsp;</div>
     `;
 
+    el.querySelector(".scribble span").textContent = meta.label;
     const track = el.querySelector(".track");
     const onBtn = el.querySelector(".on");
     const strip = {
@@ -448,6 +539,30 @@ class YamahaTFStrips extends HTMLElement {
   static styles() {
     return `
       :host { display: block; }
+      .chassis { container-type:inline-size; }
+      @container (max-width: 395px) {
+        .faderwrap:has(.meter-bank) .scale { display:none; }
+        .row .strip:not(.hstrip) { padding-inline:3px; }
+      }
+      .meter-bank { pointer-events: auto; }
+      .meter-bank[hidden] { display: none !important; }
+      .meter-bank.input { position:relative; flex:0 0 4px; margin:0 -3px 0 2px; display:flex; gap:1px; }
+      .faderwrap:has(.input) .scale { flex-basis:16px; }
+      .meter-lane { position:relative; flex:1; background:#060c0f; border-radius:1px; }
+      .meter-lane b { position:absolute; inset:0; transition:clip-path 75ms linear;
+        background:linear-gradient(var(--axis,to top),#74fd31 0 var(--warn),#f9e33d var(--warn) var(--peak),#ff3732 var(--peak) 100%);
+        clip-path:inset(var(--empty,100%) 0 0); }
+      .meter-lane.peaking::after { content:""; position:absolute; inset:0 0 auto; height:5px;
+        background:#ff343e; box-shadow:0 0 5px #ff303a; }
+      .meter-lane.peaking[data-label]::after { inset:0 0 0 auto; width:5px; height:auto; }
+      .meter-bank.pair, .meter-bank.aux { display:grid; gap:3px; margin:0 0 5px 10px; }
+      .meter-bank.aux { grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px 22px; margin:9px 4px 1px 18px; }
+      .meter-bank.aux::before { content:'AUX  /  POST ON'; grid-column:1/-1; color:#a0adba;
+        font:600 10px system-ui; letter-spacing:.12em; margin-left:-14px; }
+      .pair .meter-lane, .aux .meter-lane { height:6px; }
+      .meter-lane[data-label]::before { content:attr(data-label); position:absolute; right:calc(100% + 4px);
+        color:#b8c7d6; font:9px/6px monospace; }
+      .meter-lane[data-label] b { --axis:to right; clip-path:inset(0 var(--empty,100%) 0 0); }
       .chassis {
         background: linear-gradient(#15181c, #0b0d10);
         border-radius: 14px;
@@ -570,7 +685,7 @@ class YamahaTFStrips extends HTMLElement {
       }
       @media (max-width: 560px) {
         .faderwrap { height: 175px; }
-        .scale { width: 15px; flex-basis: 15px; }
+        .scale, .faderwrap:has(.input) .scale { width: 13px; flex-basis: 13px; }
         .scale i { font-size: 6px; }
         .readout { font-size: 9px; }
       }
